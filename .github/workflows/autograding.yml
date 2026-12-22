@@ -1,0 +1,85 @@
+name: Python Area Assignment Autograding
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run tests and calculate marks
+        run: |
+          python - <<'PY'
+          import subprocess
+          import re
+          import math
+          import sys
+          import os
+
+          cases = [
+              ('Basic integers', '10\n5\n7\n', 25.0, 153.86),
+              ('Decimal inputs', '2.5\n4\n2.5\n', 5.0, 19.625),
+              ('Zero dimensions', '0\n5\n0\n', 0.0, 0.0),
+              ('Unit dimensions', '1\n1\n1\n', 0.5, 3.14),
+              ('Larger values', '12\n8\n10\n', 48.0, 314.0),
+          ]
+
+          score = 0
+
+          for name, inputs, triangle, circle in cases:
+              try:
+                  result = subprocess.run(
+                      [sys.executable, 'program.py'],
+                      input=inputs,
+                      text=True,
+                      capture_output=True,
+                      timeout=5
+                  )
+
+                  if result.returncode != 0:
+                      raise ValueError("Program failed")
+
+                  passed = 0
+
+                  for shape, expected in [
+                      ('triangle', triangle),
+                      ('circle', circle)
+                  ]:
+                      match = re.search(
+                          r'The area of the ' + shape +
+                          r' is:\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)',
+                          result.stdout,
+                          re.I
+                      )
+
+                      if match and math.isclose(
+                          float(match.group(1)),
+                          expected,
+                          rel_tol=1e-6,
+                          abs_tol=1e-6
+                      ):
+                          passed += 1
+
+                  score += passed * 5
+                  print(f'{name}: {passed * 5}/10')
+
+              except (ValueError, subprocess.TimeoutExpired) as exc:
+                  print(f'{name}: 0/10 ({exc})')
+
+          print(f'Total marks: {score}/50')
+
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write(f'## Assignment score: {score}/50\n')
+
+          sys.exit(0 if score == 50 else 1)
+          PY
